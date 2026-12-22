@@ -5,56 +5,46 @@ export interface PrismaticGlassOptions {
   baseOpacity?: number;
   chestCenterY: number;
   headCenterY: number;
-  neckPivotY: number;
-  envMap?: THREE.Texture | null;
+  boneMatricesUniform: Float32Array;
 }
 
 const VERTEX_SHADER = /* glsl */ `
 precision highp float;
 
-uniform float uNeckPivotY;
-uniform vec2 uHeadTilt;
+const int MAX_BONES = 24;
+
+attribute vec4 skinIndex;
+attribute vec4 skinWeight;
+
+uniform mat4 uBoneMatrices[MAX_BONES];
 uniform float uBreath;
 uniform float uChestCenterY;
 
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
-varying vec3 vLocalPos;
-
-vec3 rotateX(vec3 v, float a) {
-  float s = sin(a);
-  float c = cos(a);
-  return vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
-}
-
-vec3 rotateZ(vec3 v, float a) {
-  float s = sin(a);
-  float c = cos(a);
-  return vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z);
-}
+varying float vLocalY;
 
 void main() {
+  int i0 = int(clamp(skinIndex.x, 0.0, float(MAX_BONES - 1)));
+  int i1 = int(clamp(skinIndex.y, 0.0, float(MAX_BONES - 1)));
+  int i2 = int(clamp(skinIndex.z, 0.0, float(MAX_BONES - 1)));
+  int i3 = int(clamp(skinIndex.w, 0.0, float(MAX_BONES - 1)));
+
+  mat4 skinMat =
+      skinWeight.x * uBoneMatrices[i0] +
+      skinWeight.y * uBoneMatrices[i1] +
+      skinWeight.z * uBoneMatrices[i2] +
+      skinWeight.w * uBoneMatrices[i3];
+
   vec3 pos = position;
-  vec3 nrm = normal;
+  float cMaskD = (position.y - uChestCenterY) * 3.8;
+  float chestMask = exp(-(cMaskD * cMaskD));
+  pos += normal * (uBreath * 0.009 * chestMask);
 
-  float chestMask = exp(-pow((pos.y - uChestCenterY) * 1.45, 2.0));
-  pos += nrm * (uBreath * 0.022 * chestMask);
-
-  float headBlend = smoothstep(uNeckPivotY - 0.14, uNeckPivotY + 0.18, pos.y);
-  if (headBlend > 0.001) {
-    vec3 pivot = vec3(0.0, uNeckPivotY, 0.0);
-    vec3 rel = pos - pivot;
-    rel = rotateX(rel, uHeadTilt.x * headBlend);
-    rel = rotateZ(rel, uHeadTilt.y * headBlend);
-    pos = pivot + rel;
-    nrm = rotateX(nrm, uHeadTilt.x * headBlend);
-    nrm = rotateZ(nrm, uHeadTilt.y * headBlend);
-  }
-
-  vec4 wp = modelMatrix * vec4(pos, 1.0);
+  vec4 wp = skinMat * vec4(pos, 1.0);
   vWorldPos = wp.xyz;
-  vWorldNormal = normalize(mat3(modelMatrix) * nrm);
-  vLocalPos = pos;
+  vWorldNormal = normalize(mat3(skinMat) * normal);
+  vLocalY = position.y;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
@@ -70,12 +60,13 @@ uniform float uHeadCenterY;
 uniform float uLungRed;
 uniform float uWear;
 uniform float uHeadGreen;
+uniform float uInternalVisibility;
 uniform vec3 uLungColor;
 uniform vec3 uEuphoriaColor;
 
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
-varying vec3 vLocalPos;
+varying float vLocalY;
 
 vec3 prismPalette(float t) {
   return 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
@@ -85,36 +76,34 @@ void main() {
   vec3 N = normalize(vWorldNormal);
   vec3 V = normalize(cameraPosition - vWorldPos);
   float ndv = clamp(dot(N, V), 0.0, 1.0);
-  float fresnel = pow(1.0 - ndv, 3.0);
+  float fresnel = pow(max(0.0, 1.0 - ndv), 3.4);
 
-  // Dual sharp studio softbox specular ribbons (liquid crystal ref look)
   vec3 L1 = normalize(vec3(-0.65, 0.72, 0.48));
   vec3 L2 = normalize(vec3(0.75, 0.25, -0.35));
-  float spec1 = pow(max(dot(reflect(-L1, N), V), 0.0), 34.0);
-  float spec2 = pow(max(dot(reflect(-L2, N), V), 0.0), 24.0);
+  float spec1 = pow(max(dot(reflect(-L1, N), V), 0.0), 36.0);
+  float spec2 = pow(max(dot(reflect(-L2, N), V), 0.0), 26.0);
 
-  // Triple-channel chromatic dispersion rim flare
   float dispPhase = fresnel * 1.9 + dot(N, vec3(0.32, 0.8, 0.45)) * 0.85 + uTime * 0.04;
   vec3 rainbow = prismPalette(dispPhase);
   vec3 glassColor = mix(vec3(0.84, 0.92, 1.0), rainbow, uPrismStrength);
 
-  // Subtle internal caustic bleed through the outer crystal veil
-  float chestMask = exp(-pow((vLocalPos.y - uChestCenterY) * 1.6, 2.0));
-  float headMask = exp(-pow((vLocalPos.y - uHeadCenterY) * 1.9, 2.0));
-  vec3 caustic = uLungColor * chestMask * (uLungRed * 0.48 + uWear * 0.14);
-  caustic += uEuphoriaColor * headMask * uHeadGreen * 0.42;
+  float cDy = (vLocalY - uChestCenterY) * 4.0;
+  float hDy = (vLocalY - uHeadCenterY) * 4.8;
+  float chestMask = exp(-(cDy * cDy));
+  float headMask = exp(-(hDy * hDy));
+  vec3 caustic = uLungColor * chestMask * (uLungRed * 0.45 + uWear * 0.14) * uInternalVisibility;
+  caustic += uEuphoriaColor * headMask * uHeadGreen * 0.42 * uInternalVisibility;
 
-  vec3 col = glassColor * (fresnel * 0.82) + vec3(1.0) * (spec1 * 0.95 + spec2 * 0.55) + caustic * (0.28 + fresnel);
-  float alpha = clamp(uBaseOpacity * (0.08 + fresnel * 1.05 + spec1 * 0.85 + spec2 * 0.48), 0.0, 0.26);
+  vec3 col = glassColor * (fresnel * 0.65) + vec3(1.0) * (spec1 * 0.65 + spec2 * 0.38) + caustic * (0.25 + fresnel);
+  float alpha = clamp(uBaseOpacity * (0.03 + fresnel * 0.95 + spec1 * 0.6 + spec2 * 0.32), 0.0, 0.14);
 
   gl_FragColor = vec4(col, alpha);
 }
 `;
 
 /**
- * Whisper-thin additive optical crystal veil (depthWrite: false) that gives
- * silhouettes liquid blown-glass specular ribbons and prismatic dispersion
- * without ever hiding internal X-ray stipple points.
+ * GPU-skinned whisper-thin optical crystal Fresnel veil that moves seamlessly
+ * with the rigged Blender armature without obscuring the starlight lattice dots.
  */
 export function createPrismaticGlassMaterial(
   options: PrismaticGlassOptions
@@ -127,19 +116,19 @@ export function createPrismaticGlassMaterial(
     blending: THREE.AdditiveBlending,
     side: THREE.FrontSide,
     uniforms: {
+      uBoneMatrices: { value: options.boneMatricesUniform },
       uTime: { value: 0 },
       uPrismStrength: { value: options.prismStrength },
-      uBaseOpacity: { value: options.baseOpacity ?? 0.18 },
-      uNeckPivotY: { value: options.neckPivotY },
+      uBaseOpacity: { value: options.baseOpacity ?? 0.09 },
       uChestCenterY: { value: options.chestCenterY },
       uHeadCenterY: { value: options.headCenterY },
-      uHeadTilt: { value: new THREE.Vector2() },
       uBreath: { value: 0 },
       uLungRed: { value: 0 },
       uWear: { value: 0 },
       uHeadGreen: { value: 0 },
-      uLungColor: { value: new THREE.Color('#ff1a0a') },
-      uEuphoriaColor: { value: new THREE.Color('#72ff1a') },
+      uInternalVisibility: { value: 0.04 },
+      uLungColor: { value: new THREE.Color('#ff1c0d') },
+      uEuphoriaColor: { value: new THREE.Color('#76ff24') },
     },
   });
 }

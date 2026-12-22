@@ -111,6 +111,8 @@ export function createBongProp(densityTier: DensityTier): ParaphernaliaRig {
     mouthpieceOffset,
     emberTipLocal,
     waterCenterLocal,
+    handGripOffset: new THREE.Vector3(0, 0, 0),
+    handGripRotation: new THREE.Euler(0, 0, 0),
     restRotationEuler: new THREE.Euler(0.08, -0.35, -0.14),
     drawRotationEuler: new THREE.Euler(0.02, -0.26, -0.02),
     update(state: CycleState, _dt: number, time: number) {

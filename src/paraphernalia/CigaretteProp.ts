@@ -64,6 +64,8 @@ export function createCigaretteProp(densityTier: DensityTier): ParaphernaliaRig 
     root,
     mouthpieceOffset,
     emberTipLocal,
+    handGripOffset: new THREE.Vector3(0, 0, 0),
+    handGripRotation: new THREE.Euler(0, 0, 0),
     restRotationEuler: new THREE.Euler(0.18, -0.45, -0.26),
     drawRotationEuler: new THREE.Euler(0.05, -0.35, -0.06),
     update(state: CycleState, _dt: number, time: number) {

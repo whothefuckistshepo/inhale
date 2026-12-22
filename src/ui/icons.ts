@@ -4,42 +4,40 @@ const BASE = (inner: string) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 
 export const MODEL_ICONS: Record<ModelId, string> = {
-  // Sketch-faithful blocky automaton with horizontal visor & twin lung squares
+  // Seraph: ethereal full-body contrapposto silhouette
+  seraph: BASE(
+    `<circle cx="12" cy="4.4" r="2"/>` +
+    `<path d="M9 8.5h6l-1 5.5 1.8 7h-2.4L12 15.5 10.6 21H8.2L10 14z"/>` +
+    `<path d="M9 8.5l-3.4 4.8"/>` +
+    `<path d="M15 8.5l3.4 4.8"/>`
+  ),
+  // Muse: slender hourglass couture silhouette
+  muse: BASE(
+    `<circle cx="12" cy="4.4" r="1.9"/>` +
+    `<path d="M9.6 8.2h4.8l-1.3 4.1 2.2 3.4-1.3 5.3h-4l-1.3-5.3 2.2-3.4z"/>` +
+    `<path d="M9.6 8.6l-2.6 4.4"/>` +
+    `<path d="M14.4 8.6l2.6 4.4"/>`
+  ),
+  // Adonis: heroic broad-shouldered classical bust
+  adonis: BASE(
+    `<circle cx="12" cy="4.6" r="2.1"/>` +
+    `<path d="M6.8 8.6h10.4l-2 6.2L14 21h-4l-1.2-6.2z"/>` +
+    `<line x1="12" y1="9.2" x2="12" y2="14.5"/>`
+  ),
+  // Automaton: cybernetic full-body with horizontal brow visor
   automaton: BASE(
-    `<rect x="7.5" y="3" width="9" height="6" rx="1"/>` +
-    `<line x1="9.5" y1="5.6" x2="14.5" y2="5.6"/>` +
-    `<line x1="10.5" y1="9" x2="10.5" y2="11.5"/>` +
-    `<line x1="13.5" y1="9" x2="13.5" y2="11.5"/>` +
-    `<rect x="5" y="11.5" width="14" height="9.5" rx="1.2"/>` +
-    `<rect x="8" y="14.2" width="3" height="4" rx="0.5"/>` +
-    `<rect x="13" y="14.2" width="3" height="4" rx="0.5"/>`
+    `<rect x="9.2" y="2.8" width="5.6" height="4.4" rx="1.6"/>` +
+    `<line x1="10.2" y1="4.8" x2="13.8" y2="4.8"/>` +
+    `<path d="M7.5 9.2h9l-1.2 5.4L16 21H8l.7-6.4z"/>` +
+    `<rect x="9.4" y="10.8" width="2" height="2.4" rx="0.4"/>` +
+    `<rect x="12.6" y="10.8" width="2" height="2.4" rx="0.4"/>`
   ),
-  // Sleek liquid-glass contoured android
-  android: BASE(
-    `<ellipse cx="12" cy="6.2" rx="3.4" ry="4"/>` +
-    `<path d="M5.5 20.5c0-4.2 2.4-7.2 6.5-7.2s6.5 3 6.5 7.2"/>` +
-    `<circle cx="12" cy="6.2" r="1.1"/>`
-  ),
-  // Classical anatomical humanoid + ribcage lines
-  humanoid: BASE(
-    `<circle cx="12" cy="5.8" r="3.1"/>` +
-    `<path d="M7 20.5v-5.2c0-2.6 2.1-4.3 5-4.3s5 1.7 5 4.3v5.2"/>` +
-    `<path d="M9.5 14.5h5"/>` +
-    `<path d="M9.2 17h5.6"/>` +
-    `<line x1="12" y1="11" x2="12" y2="19.5"/>`
-  ),
-  // Broad heavy helmeted construct
-  construct: BASE(
-    `<path d="M8.5 8.5a3.5 3.5 0 0 1 7 0v1.2h-7z"/>` +
-    `<line x1="8.8" y1="7" x2="15.2" y2="7"/>` +
-    `<path d="M3.5 12.2l3.5-2.5h10l3.5 2.5v4.3l-2.5 1.5V21H6v-3l-2.5-1.5z"/>` +
-    `<line x1="8.5" y1="14.5" x2="15.5" y2="14.5"/>`
-  ),
-  // Fractured faceted prism crystal
-  wireframe: BASE(
-    `<polygon points="12 2.5 19.5 9.5 16.2 21 7.8 21 4.5 9.5"/>` +
-    `<polyline points="4.5 9.5 12 12.8 19.5 9.5"/>` +
-    `<line x1="12" y1="2.5" x2="12" y2="21"/>`
+  // Prism: sovereign faceted figure with floating halo crown
+  prism: BASE(
+    `<ellipse cx="12" cy="2.6" rx="3.4" ry="0.9"/>` +
+    `<circle cx="12" cy="6.2" r="1.8"/>` +
+    `<polygon points="12 9.4 16.8 13.8 14.4 21 9.6 21 7.2 13.8"/>` +
+    `<line x1="12" y1="9.4" x2="12" y2="21"/>`
   ),
 };
 

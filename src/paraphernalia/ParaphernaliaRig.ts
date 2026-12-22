@@ -16,7 +16,7 @@ void main() {
   vColor = aColor;
   vWeight = aWeight;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = clamp(aWeight * uSizeScale * uPixelRatio * (5.2 / max(1.0, -mv.z)), 1.15, 14.0);
+  gl_PointSize = clamp(aWeight * uSizeScale * uPixelRatio * (5.2 / max(1.0, -mv.z)), 1.1, 8.0);
   gl_Position = projectionMatrix * mv;
 }
 `;
@@ -131,8 +131,8 @@ export function buildPropPointCloud(
     blending: THREE.AdditiveBlending,
     uniforms: {
       uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
-      uSizeScale: { value: sizeScale },
-      uAlpha: { value: alpha },
+      uSizeScale: { value: sizeScale * 0.55 },
+      uAlpha: { value: alpha * 0.36 },
     },
   });
 

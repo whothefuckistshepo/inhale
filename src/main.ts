@@ -14,6 +14,7 @@ function bootstrap(): void {
   }
 
   const audio = new AmbientFoley();
+  const loaderEl = document.getElementById('loader-ring');
   let controls: MinimalControls;
 
   const stage = new StageManager(canvas, {
@@ -22,6 +23,12 @@ function bootstrap(): void {
     },
     onUserInteract: () => {
       controls?.poke();
+    },
+    onReady: () => {
+      loaderEl?.classList.add('is-done');
+    },
+    onOpeningStateChange: (isOpening) => {
+      controls?.setOpeningQuiet(isOpening);
     },
   });
 
@@ -60,7 +67,6 @@ function bootstrap(): void {
 
   syncControls();
 
-  // Keep canvas sized crisply across mobile browser bar collapse & orientation changes
   const handleResize = () => {
     stage.resize(window.innerWidth, window.innerHeight);
   };
@@ -70,7 +76,6 @@ function bootstrap(): void {
     ro.observe(document.documentElement);
   }
 
-  // Desktop keyboard shortcuts (silent power-user convenience)
   window.addEventListener('keydown', (e) => {
     const key = e.key.toLowerCase();
     controls.poke();
@@ -115,15 +120,16 @@ function bootstrap(): void {
     }
   });
 
-  // Main animation loop with clamped dt for mobile background-resume stability
   let lastTime = performance.now();
   const tick = (now: number) => {
     const rawDt = (now - lastTime) * 0.001;
     lastTime = now;
-    const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+    const dt = Math.min(Math.max(rawDt, 0.001), 0.08);
 
     const state = stage.updateAndRender(dt);
-    audio.update(state, stage.getActiveParaphernalia(), dt);
+    if (state) {
+      audio.update(state, stage.getActiveParaphernalia(), dt);
+    }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

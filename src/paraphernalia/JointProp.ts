@@ -73,6 +73,8 @@ export function createJointProp(densityTier: DensityTier): ParaphernaliaRig {
     root,
     mouthpieceOffset,
     emberTipLocal,
+    handGripOffset: new THREE.Vector3(0, 0, 0),
+    handGripRotation: new THREE.Euler(0, 0, 0),
     restRotationEuler: new THREE.Euler(0.2, -0.42, -0.34),
     drawRotationEuler: new THREE.Euler(0.06, -0.32, -0.08),
     update(state: CycleState, _dt: number, time: number) {

@@ -46,7 +46,7 @@ export class MinimalControls {
 
   private menuOpen = false;
   private activeBranch: BranchKind = null;
-  private activeModel: ModelId = 'automaton';
+  private activeModel: ModelId = 'seraph';
   private activeProp: ParaphernaliaId = 'cigarette';
   private viewMode: ViewMode = 'solo';
   private soundOn = false;
@@ -271,6 +271,11 @@ export class MinimalControls {
     this.hidden = !this.hidden;
     this.topContainer.classList.toggle('is-hidden', this.hidden);
     this.orbContainer.classList.toggle('is-hidden', this.hidden);
+  }
+
+  public setOpeningQuiet(quiet: boolean): void {
+    this.topContainer.classList.toggle('is-opening', quiet);
+    this.orbContainer.classList.toggle('is-opening', quiet);
   }
 
   public poke(): void {

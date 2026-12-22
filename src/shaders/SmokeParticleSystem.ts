@@ -50,9 +50,11 @@ void main() {
                      + exp(-abs(uv.y) * 20.0) * exp(-abs(uv.x) * 5.0);
     shape = core + crossFlare * 0.28;
   } else {
-    // Hollow translucent glass bubble ring
-    float ring = exp(-pow((r - 0.72) * 5.5, 2.0));
-    float spec = exp(-dot(uv - vec2(-0.14, 0.14), uv - vec2(-0.14, 0.14)) * 38.0);
+    // Hollow translucent glass bubble ring (safe x*x — never pow(neg, 2.0)!)
+    float rd = (r - 0.72) * 5.5;
+    float ring = exp(-(rd * rd));
+    vec2 sd = uv - vec2(-0.14, 0.14);
+    float spec = exp(-dot(sd, sd) * 38.0);
     shape = ring * 0.8 + spec * 0.9;
   }
 
@@ -193,9 +195,9 @@ export class SmokeParticleSystem {
     this.age[idx] = 0;
     this.life[idx] = lifeSeconds * (0.85 + Math.random() * 0.35);
     this.splineSide[idx] = Math.random() < 0.5 ? 0 : 1;
-    this.startSize[idx] = 10 + Math.random() * 9;
-    this.endSize[idx] = 28 + Math.random() * 14;
-    this.peakAlpha[idx] = 0.32 + Math.random() * 0.16;
+    this.startSize[idx] = 5.5 + Math.random() * 5;
+    this.endSize[idx] = 15 + Math.random() * 9;
+    this.peakAlpha[idx] = 0.065 + Math.random() * 0.045;
     this.phaseOffset[idx] = Math.random() * Math.PI * 2;
     this.kinds[idx] = 0;
 

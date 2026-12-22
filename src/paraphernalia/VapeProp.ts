@@ -63,6 +63,8 @@ export function createVapeProp(densityTier: DensityTier): ParaphernaliaRig {
     root,
     mouthpieceOffset,
     emberTipLocal,
+    handGripOffset: new THREE.Vector3(0, 0, 0),
+    handGripRotation: new THREE.Euler(0, 0, 0),
     restRotationEuler: new THREE.Euler(0.12, -0.4, -0.42),
     drawRotationEuler: new THREE.Euler(0.04, -0.42, -0.14),
     update(state: CycleState, _dt: number, _time: number) {

@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 
-export type ModelId = 'automaton' | 'android' | 'humanoid' | 'construct' | 'wireframe';
+export type ModelId = 'seraph' | 'muse' | 'adonis' | 'automaton' | 'prism';
 
 export type ParaphernaliaId = 'cigarette' | 'vape' | 'joint' | 'cigar' | 'bong';
 
@@ -9,6 +9,7 @@ export type ViewMode = 'solo' | 'gallery';
 export type DensityTier = 'solo' | 'gallery';
 
 export type SmokingPhase =
+  | 'opening'
   | 'idle'
   | 'draw'
   | 'travel'
@@ -16,6 +17,17 @@ export type SmokingPhase =
   | 'shimmerRise'
   | 'euphoria'
   | 'exhale';
+
+export interface ModelVisualPreset {
+  id: ModelId;
+  prismStrength: number;
+  handTint: string;
+  starDensity: number;
+  pointSizeScale: number;
+  glassOpacity: number;
+  chestCenterY: number;
+  headCenterY: number;
+}
 
 export interface SmokingProfile {
   id: ParaphernaliaId;
@@ -45,6 +57,10 @@ export interface SmokingProfile {
 export interface CycleState {
   phase: SmokingPhase;
   phaseProgress: number;
+  openingProgress: number;
+  armLift: number;
+  propReveal: number;
+  internalVisibility: number;
   draw: number;
   smokeFlow: number;
   lungRed: number;
@@ -63,6 +79,27 @@ export interface CycleState {
   hitCount: number;
   justStartedDraw: boolean;
   justHitEuphoria: boolean;
+  justEnteredReveal: boolean;
+}
+
+export interface BoneRigHandles {
+  skeleton: THREE.Skeleton;
+  boneMap: Map<string, THREE.Bone>;
+  restLocalQuats: Map<string, THREE.Quaternion>;
+  restLocalPositions: Map<string, THREE.Vector3>;
+  armatureRoot: THREE.Object3D;
+  propSocket: THREE.Object3D;
+  mouthTarget: THREE.Object3D;
+  upperArmR: THREE.Bone;
+  forearmR: THREE.Bone;
+  handR: THREE.Bone;
+  upperArmL: THREE.Bone;
+  forearmL: THREE.Bone;
+  headBone: THREE.Bone;
+  neckBone: THREE.Bone;
+  chestBone: THREE.Bone;
+  spineBone: THREE.Bone;
+  boneMatricesUniform: Float32Array;
 }
 
 export interface FigureRig {
@@ -70,22 +107,18 @@ export interface FigureRig {
   root: THREE.Group;
   pointCloud: THREE.Points;
   pointMaterial: THREE.ShaderMaterial;
-  glassVeilMeshes: THREE.Mesh[];
+  glassVeilMesh: THREE.Mesh;
   glassMaterial: THREE.ShaderMaterial;
+  rig: BoneRigHandles;
   chestLight: THREE.PointLight;
   headLight: THREE.PointLight;
-  mouthAnchor: THREE.Vector3;
-  restAnchor: THREE.Vector3;
-  drawAnchor: THREE.Vector3;
-  airwaySplineLeft: THREE.CatmullRomCurve3;
-  airwaySplineRight: THREE.CatmullRomCurve3;
-  shimmerSpline: THREE.CatmullRomCurve3;
-  leftLungCenter: THREE.Vector3;
-  rightLungCenter: THREE.Vector3;
+  leftLungLocal: THREE.Vector3;
+  rightLungLocal: THREE.Vector3;
   neckPivotY: number;
   chestCenterY: number;
   headCenterY: number;
   boundingRadius: number;
+  syncSkinMatrices(): void;
   dispose(): void;
 }
 
@@ -95,6 +128,8 @@ export interface ParaphernaliaRig {
   mouthpieceOffset: THREE.Vector3;
   emberTipLocal: THREE.Vector3;
   waterCenterLocal?: THREE.Vector3;
+  handGripOffset: THREE.Vector3;
+  handGripRotation: THREE.Euler;
   restRotationEuler: THREE.Euler;
   drawRotationEuler: THREE.Euler;
   update(state: CycleState, dt: number, time: number): void;
