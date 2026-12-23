@@ -14,6 +14,8 @@ function bootstrap(): void {
   }
 
   const audio = new AmbientFoley();
+  audio.initAutoStart();
+
   const loaderEl = document.getElementById('loader-ring');
   let controls: MinimalControls;
 
@@ -26,9 +28,6 @@ function bootstrap(): void {
     },
     onReady: () => {
       loaderEl?.classList.add('is-done');
-    },
-    onOpeningStateChange: (isOpening) => {
-      controls?.setOpeningQuiet(isOpening);
     },
   });
 
@@ -63,7 +62,7 @@ function bootstrap(): void {
       stage.resetWear();
     },
     onToggleAudio: () => audio.toggle(),
-  });
+  }, audio.isEnabled());
 
   syncControls();
 
@@ -112,7 +111,7 @@ function bootstrap(): void {
     } else if (key === 'x') {
       stage.resetWear();
     } else if (key === 'm') {
-      audio.toggle();
+      controls.setSoundState(audio.toggle());
     } else if (key === 'h') {
       controls.toggleHidden();
     } else if (key === 'escape') {

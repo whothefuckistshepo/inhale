@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SMOKING_PROFILES } from '../config/archetypes';
 import { instantiateGlbFigureRig } from '../models/GlbSculptureLoader';
+import { instantiateProceduralStarlightRig } from '../models/ProceduralStarlightModels';
 import { createParaphernaliaRig } from '../paraphernalia';
 import { SmokeParticleSystem } from '../shaders/SmokeParticleSystem';
 import type {
@@ -11,7 +12,6 @@ import type {
   ParaphernaliaId,
   ParaphernaliaRig,
 } from '../types';
-import { ArmPoseAnimator } from './ArmPoseAnimator';
 import { SmokingCycleController } from './SmokingCycleController';
 
 export class SculptureInstance {
@@ -20,7 +20,6 @@ export class SculptureInstance {
   private paraphernaliaId: ParaphernaliaId;
   private readonly densityTier: DensityTier;
   private readonly figure: FigureRig;
-  private readonly animator: ArmPoseAnimator;
   private readonly propAnchorGroup = new THREE.Group();
   private prop: ParaphernaliaRig;
   private readonly particles: SmokeParticleSystem;
@@ -32,14 +31,13 @@ export class SculptureInstance {
   private readonly emberColor = new THREE.Color();
   private readonly smokeTint = new THREE.Color();
 
-  private readonly tmpMouthWorld = new THREE.Vector3();
   private readonly tmpTipWorld = new THREE.Vector3();
   private readonly tmpWaterWorld = new THREE.Vector3();
   private readonly tmpTipLocal = new THREE.Vector3();
   private readonly tmpMouthLocal = new THREE.Vector3();
   private readonly tmpWaterLocal = new THREE.Vector3();
-  private readonly tmpChestLocal = new THREE.Vector3();
-  private readonly tmpHeadLocal = new THREE.Vector3();
+  private readonly tmpPropPos = new THREE.Vector3();
+  private readonly tmpPropEuler = new THREE.Euler();
   private readonly invRootMatrix = new THREE.Matrix4();
 
   private readonly airwayLeftPts: THREE.Vector3[];
@@ -61,7 +59,6 @@ export class SculptureInstance {
     figure: FigureRig,
     paraphernaliaId: ParaphernaliaId,
     densityTier: DensityTier,
-    openingDuration: number,
     initialProgress: number | null
   ) {
     this.modelId = figure.id;
@@ -70,15 +67,10 @@ export class SculptureInstance {
     this.figure = figure;
     this.root.add(figure.root);
 
-    this.animator = new ArmPoseAnimator(figure.rig);
-
-    // Mount propAnchorGroup cleanly in world/root space updated from PropSocket bone
-    // (avoids bone non-uniform scale inheritance issues in glTF hierarchies!)
     this.root.add(this.propAnchorGroup);
     this.prop = createParaphernaliaRig(paraphernaliaId, densityTier);
     this.propAnchorGroup.add(this.prop.root);
 
-    // Build dynamic anatomical splines scaled to real 1.8m Blender proportions
     this.airwayLeftPts = Array.from({ length: 5 }, () => new THREE.Vector3());
     this.airwayRightPts = Array.from({ length: 5 }, () => new THREE.Vector3());
     this.shimmerPts = Array.from({ length: 4 }, () => new THREE.Vector3());
@@ -91,7 +83,7 @@ export class SculptureInstance {
     this.particles.setSplines(this.airwaySplineLeft, this.airwaySplineRight, this.shimmerSpline);
     this.root.add(this.particles.points);
 
-    this.cycle = new SmokingCycleController(SMOKING_PROFILES[paraphernaliaId], openingDuration);
+    this.cycle = new SmokingCycleController(SMOKING_PROFILES[paraphernaliaId]);
     if (initialProgress !== null) {
       this.cycle.setInitialProgress(initialProgress);
     }
@@ -104,31 +96,19 @@ export class SculptureInstance {
     modelId: ModelId,
     paraphernaliaId: ParaphernaliaId,
     densityTier: DensityTier,
-    openingDuration = 3.4,
     initialProgress: number | null = null
   ): Promise<SculptureInstance> {
-    const figure = await instantiateGlbFigureRig(modelId, densityTier);
-    return new SculptureInstance(
-      figure,
-      paraphernaliaId,
-      densityTier,
-      openingDuration,
-      initialProgress
-    );
+    const figure =
+      modelId === 'seraph'
+        ? await instantiateGlbFigureRig(densityTier)
+        : instantiateProceduralStarlightRig(modelId, densityTier);
+    return new SculptureInstance(figure, paraphernaliaId, densityTier, initialProgress);
   }
 
   private refreshSplines(): void {
     this.root.updateMatrixWorld(true);
     this.invRootMatrix.copy(this.root.matrixWorld).invert();
-
-    this.figure.rig.mouthTarget.getWorldPosition(this.tmpMouthWorld);
-    this.tmpMouthLocal.copy(this.tmpMouthWorld).applyMatrix4(this.invRootMatrix);
-
-    this.figure.rig.chestBone.getWorldPosition(this.tmpTipWorld);
-    this.tmpChestLocal.copy(this.tmpTipWorld).applyMatrix4(this.invRootMatrix);
-
-    this.figure.rig.headBone.getWorldPosition(this.tmpWaterWorld);
-    this.tmpHeadLocal.copy(this.tmpWaterWorld).applyMatrix4(this.invRootMatrix);
+    this.figure.getMouthLocal(this.tmpMouthLocal);
 
     const throatX = this.tmpMouthLocal.x;
     const throatY = this.tmpMouthLocal.y - 0.1;
@@ -217,9 +197,8 @@ export class SculptureInstance {
     const state = this.cycle.update(dt);
     const profile = SMOKING_PROFILES[this.paraphernaliaId];
 
-    // 1. Update 14-bone Blender skeleton & right smoking arm IK!
-    this.animator.update(state, dt, elapsed, this.root);
-    this.figure.syncSkinMatrices();
+    // 1. Update skeleton / procedural pivot pose & refresh splines
+    this.figure.updatePose(state, dt, elapsed, this.root);
     this.refreshSplines();
 
     // 2. Push uniforms into GPU-skinned starlight lattice & optical crystal veil
@@ -233,7 +212,7 @@ export class SculptureInstance {
     pm.uShimmerStrength.value = state.shimmerStrength;
     pm.uHeadGreen.value = state.headGreen;
     pm.uHeadFlicker.value = state.headFlicker;
-    pm.uInternalVisibility.value = state.internalVisibility;
+    pm.uInternalVisibility.value = 1;
 
     const gm = this.figure.glassMaterial.uniforms;
     gm.uTime.value = elapsed;
@@ -241,129 +220,109 @@ export class SculptureInstance {
     gm.uLungRed.value = state.lungRed;
     gm.uWear.value = state.wear;
     gm.uHeadGreen.value = state.headGreen;
-    gm.uInternalVisibility.value = state.internalVisibility;
+    gm.uInternalVisibility.value = 1;
 
-    // 3. Modulate internal organ lights (pure & silent during opening!)
-    this.figure.chestLight.intensity =
-      (state.lungRed * 1.65 + state.wear * 0.25) * state.internalVisibility;
-    this.figure.headLight.intensity = state.headGreen * 1.5 * state.internalVisibility;
+    // 3. Modulate internal organ lights
+    this.figure.chestLight.intensity = state.lungRed * 1.65 + state.wear * 0.25;
+    this.figure.headLight.intensity = state.headGreen * 1.5;
 
-    // 4. Dock paraphernalia right inside the rigged PropSocket between right index & middle finger!
-    this.figure.rig.propSocket.getWorldPosition(this.tmpTipWorld);
-    this.tmpTipLocal.copy(this.tmpTipWorld).applyMatrix4(this.invRootMatrix);
-    this.propAnchorGroup.position.copy(this.tmpTipLocal);
-
-    // Orient paraphernalia naturally outward-left (-X / +Z) toward camera while drawing or resting
-    const dockT = Math.min(1, state.armLift);
-    const propScaleBase = profile.isBong ? 0.25 : 0.20;
-    const scaleNow = propScaleBase * Math.max(0.0001, state.propReveal);
-    this.propAnchorGroup.visible = state.propReveal > 0.02;
-    this.prop.root.scale.setScalar(scaleNow);
-
-    // Mirror X slightly so cigarette extends outward-left (-X) gracefully from anatomical right hand!
-    const restRotY = Math.PI + 0.52;
-    const drawRotY = Math.PI + 0.34;
-    this.propAnchorGroup.rotation.set(
-      THREE.MathUtils.lerp(0.18, 0.08, dockT),
-      THREE.MathUtils.lerp(restRotY, drawRotY, dockT),
-      THREE.MathUtils.lerp(0.28, 0.08, dockT)
+    // 4. Dock paraphernalia cleanly to hand socket (Seraph) or floating rest/mouth anchor (v1 originals)
+    const { scale } = this.figure.getPropPlacement(
+      state,
+      Boolean(profile.isBong),
+      this.tmpPropPos,
+      this.tmpPropEuler
     );
-    if (profile.isBong) {
-      // Keep beaker bong oriented mostly upright nestled near hand/lips
-      this.propAnchorGroup.rotation.set(
-        THREE.MathUtils.lerp(0.06, 0.04, dockT),
-        Math.PI + 0.48,
-        THREE.MathUtils.lerp(-0.18, -0.06, dockT)
-      );
-    }
+    this.propAnchorGroup.visible = true;
+    this.propAnchorGroup.position.copy(this.tmpPropPos);
+    this.propAnchorGroup.rotation.copy(this.tmpPropEuler);
+    this.prop.root.scale.setScalar(scale);
     this.propAnchorGroup.updateMatrixWorld(true);
     this.prop.update(state, dt, elapsed);
 
-    // Emit live particles from world ember tip / mouth / water (ZERO during opening!)
-    if (state.propReveal > 0.15) {
-      this.prop.getWorldEmberTip(this.tmpTipWorld);
-      this.tmpTipLocal.copy(this.tmpTipWorld).applyMatrix4(this.invRootMatrix);
+    // 5. Emit live smoking particles from world ember tip / mouth / bong water
+    this.prop.getWorldEmberTip(this.tmpTipWorld);
+    this.tmpTipLocal.copy(this.tmpTipWorld).applyMatrix4(this.invRootMatrix);
 
-      if (state.smokeFlow > 0.05) {
-        const rate = (this.densityTier === 'gallery' ? 16 : 36) * profile.smokeDensity * state.smokeFlow;
-        this.airwayEmitAcc += rate * dt;
-        while (this.airwayEmitAcc >= 1) {
-          this.airwayEmitAcc -= 1;
-          this.particles.spawnAirwaySmoke(
-            this.tmpTipLocal,
-            this.smokeTint,
-            this.lungColor,
-            profile.isBong ? 0.58 : 0.8
-          );
-        }
+    if (state.smokeFlow > 0.05) {
+      const rate = (this.densityTier === 'gallery' ? 16 : 36) * profile.smokeDensity * state.smokeFlow;
+      this.airwayEmitAcc += rate * dt;
+      while (this.airwayEmitAcc >= 1) {
+        this.airwayEmitAcc -= 1;
+        this.particles.spawnAirwaySmoke(
+          this.tmpTipLocal,
+          this.smokeTint,
+          this.lungColor,
+          profile.isBong ? 0.58 : 0.8
+        );
       }
+    }
 
-      if (state.shimmerStrength > 0.1) {
-        const rate = (this.densityTier === 'gallery' ? 16 : 38) * state.shimmerStrength;
-        this.shimmerEmitAcc += rate * dt;
-        while (this.shimmerEmitAcc >= 1) {
-          this.shimmerEmitAcc -= 1;
-          this.particles.spawnShimmerSpark(
-            state.shimmerProgress,
-            this.lungColor,
-            this.euphoriaColor
-          );
-        }
+    if (state.shimmerStrength > 0.1) {
+      const rate = (this.densityTier === 'gallery' ? 16 : 38) * state.shimmerStrength;
+      this.shimmerEmitAcc += rate * dt;
+      while (this.shimmerEmitAcc >= 1) {
+        this.shimmerEmitAcc -= 1;
+        this.particles.spawnShimmerSpark(
+          state.shimmerProgress,
+          this.lungColor,
+          this.euphoriaColor
+        );
       }
+    }
 
-      const shouldWisp = !profile.isVapeLed || state.draw > 0.25;
-      if (shouldWisp) {
-        const baseRate = profile.isVapeLed
-          ? 3.5
-          : (this.densityTier === 'gallery' ? 3.5 : 8.5) *
-            (0.65 + state.draw * 1.45) *
-            Math.min(1.4, profile.smokeDensity);
-        this.wispEmitAcc += baseRate * dt;
-        while (this.wispEmitAcc >= 1) {
-          this.wispEmitAcc -= 1;
-          this.particles.spawnEmberWisp(
-            this.tmpTipLocal,
-            this.smokeTint,
-            this.emberColor,
-            0.75 + state.draw * 0.85
-          );
-        }
+    const shouldWisp = !profile.isVapeLed || state.draw > 0.25;
+    if (shouldWisp) {
+      const baseRate = profile.isVapeLed
+        ? 3.5
+        : (this.densityTier === 'gallery' ? 3.5 : 8.5) *
+          (0.65 + state.draw * 1.45) *
+          Math.min(1.4, profile.smokeDensity);
+      this.wispEmitAcc += baseRate * dt;
+      while (this.wispEmitAcc >= 1) {
+        this.wispEmitAcc -= 1;
+        this.particles.spawnEmberWisp(
+          this.tmpTipLocal,
+          this.smokeTint,
+          this.emberColor,
+          0.75 + state.draw * 0.85
+        );
       }
+    }
 
-      if (state.exhale > 0.08) {
-        const rate = (this.densityTier === 'gallery' ? 14 : 38) * profile.smokeDensity * state.exhale;
-        this.exhaleEmitAcc += rate * dt;
-        while (this.exhaleEmitAcc >= 1) {
-          this.exhaleEmitAcc -= 1;
-          this.particles.spawnExhalePuff(
-            this.tmpMouthLocal,
-            this.smokeTint,
-            this.lungColor,
-            state.wear,
-            profile.smokeDensity
-          );
-        }
+    if (state.exhale > 0.08) {
+      const rate = (this.densityTier === 'gallery' ? 14 : 38) * profile.smokeDensity * state.exhale;
+      this.exhaleEmitAcc += rate * dt;
+      while (this.exhaleEmitAcc >= 1) {
+        this.exhaleEmitAcc -= 1;
+        this.particles.spawnExhalePuff(
+          this.tmpMouthLocal,
+          this.smokeTint,
+          this.lungColor,
+          state.wear,
+          profile.smokeDensity
+        );
       }
+    }
 
-      if (state.bongBubbles > 0.05 && this.prop.getWorldWaterCenter) {
-        this.prop.getWorldWaterCenter(this.tmpWaterWorld);
-        this.tmpWaterLocal.copy(this.tmpWaterWorld).applyMatrix4(this.invRootMatrix);
-        const rate = (this.densityTier === 'gallery' ? 14 : 30) * state.bongBubbles;
-        this.bubbleEmitAcc += rate * dt;
-        while (this.bubbleEmitAcc >= 1) {
-          this.bubbleEmitAcc -= 1;
-          this.particles.spawnBongBubble(this.tmpWaterLocal);
-        }
+    if (state.bongBubbles > 0.05 && this.prop.getWorldWaterCenter) {
+      this.prop.getWorldWaterCenter(this.tmpWaterWorld);
+      this.tmpWaterLocal.copy(this.tmpWaterWorld).applyMatrix4(this.invRootMatrix);
+      const rate = (this.densityTier === 'gallery' ? 14 : 30) * state.bongBubbles;
+      this.bubbleEmitAcc += rate * dt;
+      while (this.bubbleEmitAcc >= 1) {
+        this.bubbleEmitAcc -= 1;
+        this.particles.spawnBongBubble(this.tmpWaterLocal);
       }
+    }
 
-      if (state.wear > 0.25 && this.time > 0.1) {
-        const rate = (this.densityTier === 'gallery' ? 2.2 : 6.5) * state.wear;
-        this.sootEmitAcc += rate * dt;
-        while (this.sootEmitAcc >= 1) {
-          this.sootEmitAcc -= 1;
-          const side = Math.random() < 0.5 ? this.figure.leftLungLocal : this.figure.rightLungLocal;
-          this.particles.spawnChestSoot(side, this.wearLungColor);
-        }
+    if (state.wear > 0.25 && this.time > 0.1) {
+      const rate = (this.densityTier === 'gallery' ? 2.2 : 6.5) * state.wear;
+      this.sootEmitAcc += rate * dt;
+      while (this.sootEmitAcc >= 1) {
+        this.sootEmitAcc -= 1;
+        const side = Math.random() < 0.5 ? this.figure.leftLungLocal : this.figure.rightLungLocal;
+        this.particles.spawnChestSoot(side, this.wearLungColor);
       }
     }
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 export interface PrismaticGlassOptions {
   prismStrength: number;
+  bodyTint?: string;
   baseOpacity?: number;
   chestCenterY: number;
   headCenterY: number;
@@ -54,6 +55,7 @@ precision highp float;
 
 uniform float uTime;
 uniform float uPrismStrength;
+uniform vec3 uBodyTint;
 uniform float uBaseOpacity;
 uniform float uChestCenterY;
 uniform float uHeadCenterY;
@@ -76,16 +78,16 @@ void main() {
   vec3 N = normalize(vWorldNormal);
   vec3 V = normalize(cameraPosition - vWorldPos);
   float ndv = clamp(dot(N, V), 0.0, 1.0);
-  float fresnel = pow(max(0.0, 1.0 - ndv), 3.4);
+  float fresnel = pow(max(0.0001, 1.0 - ndv), 3.4);
 
   vec3 L1 = normalize(vec3(-0.65, 0.72, 0.48));
   vec3 L2 = normalize(vec3(0.75, 0.25, -0.35));
-  float spec1 = pow(max(dot(reflect(-L1, N), V), 0.0), 36.0);
-  float spec2 = pow(max(dot(reflect(-L2, N), V), 0.0), 26.0);
+  float spec1 = pow(max(dot(reflect(-L1, N), V), 0.0001), 36.0);
+  float spec2 = pow(max(dot(reflect(-L2, N), V), 0.0001), 26.0);
 
   float dispPhase = fresnel * 1.9 + dot(N, vec3(0.32, 0.8, 0.45)) * 0.85 + uTime * 0.04;
   vec3 rainbow = prismPalette(dispPhase);
-  vec3 glassColor = mix(vec3(0.84, 0.92, 1.0), rainbow, uPrismStrength);
+  vec3 glassColor = mix(uBodyTint, rainbow, uPrismStrength);
 
   float cDy = (vLocalY - uChestCenterY) * 4.0;
   float hDy = (vLocalY - uHeadCenterY) * 4.8;
@@ -103,7 +105,7 @@ void main() {
 
 /**
  * GPU-skinned whisper-thin optical crystal Fresnel veil that moves seamlessly
- * with the rigged Blender armature without obscuring the starlight lattice dots.
+ * with either the rigged Blender armature or procedural 2-bone pivot rig.
  */
 export function createPrismaticGlassMaterial(
   options: PrismaticGlassOptions
@@ -119,6 +121,7 @@ export function createPrismaticGlassMaterial(
       uBoneMatrices: { value: options.boneMatricesUniform },
       uTime: { value: 0 },
       uPrismStrength: { value: options.prismStrength },
+      uBodyTint: { value: new THREE.Color(options.bodyTint ?? '#d6ebff') },
       uBaseOpacity: { value: options.baseOpacity ?? 0.09 },
       uChestCenterY: { value: options.chestCenterY },
       uHeadCenterY: { value: options.headCenterY },
@@ -126,7 +129,7 @@ export function createPrismaticGlassMaterial(
       uLungRed: { value: 0 },
       uWear: { value: 0 },
       uHeadGreen: { value: 0 },
-      uInternalVisibility: { value: 0.04 },
+      uInternalVisibility: { value: 1.0 },
       uLungColor: { value: new THREE.Color('#ff1c0d') },
       uEuphoriaColor: { value: new THREE.Color('#76ff24') },
     },

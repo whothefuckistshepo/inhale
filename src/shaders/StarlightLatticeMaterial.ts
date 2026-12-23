@@ -4,6 +4,8 @@ export const MAX_SKIN_BONES = 24;
 
 export interface StarlightMaterialOptions {
   prismStrength: number;
+  bodyTint: string;
+  auraTint: string;
   handTint: string;
   sizeScale?: number;
   opacityScale?: number;
@@ -142,6 +144,8 @@ precision highp float;
 
 uniform float uTime;
 uniform float uPrismStrength;
+uniform vec3 uBodyTint;
+uniform vec3 uAuraTint;
 uniform vec3 uHandTint;
 uniform float uChestCenterY;
 uniform float uHeadCenterY;
@@ -204,17 +208,16 @@ void main() {
   float alpha = 0.0;
 
   if (vRegion < 0.5) {
-    vec3 starWhite = vec3(0.88, 0.94, 1.0);
     float dispPhase = vFresnel * 1.45 + dot(vWorldNormal, vec3(0.4, 0.72, 0.45)) * 0.65 + uTime * 0.03;
     vec3 rainbow = prismPalette(dispPhase);
-    color = mix(starWhite, rainbow, uPrismStrength * (0.2 + 0.8 * vFresnel));
+    color = mix(uBodyTint, rainbow, uPrismStrength * (0.2 + 0.8 * vFresnel));
 
     if (vHandGlow > 0.01) {
       color = mix(color, uHandTint * 1.15, vHandGlow * 0.90);
     }
 
     float spec = pow(max(dot(reflect(-vViewDir, vWorldNormal), normalize(vec3(-0.48, 0.75, 0.52))), 0.0001), 10.0);
-    color += vec3(1.0) * spec * (vIsStar > 0.1 ? 0.95 : 0.42);
+    color += mix(vec3(1.0), uBodyTint, 0.32) * spec * (vIsStar > 0.1 ? 0.95 : 0.42);
 
     // Replace/tint outer dots over active organs rather than piling additive white over red/green!
     float redBleed = uInternalVisibility * clamp(uLungRed * 0.88 + uWear * 0.32 + uPersistentFog * 0.14, 0.0, 0.95);
@@ -239,13 +242,13 @@ void main() {
     float vis = mix(0.08, 1.0, uInternalVisibility);
     if (vLocalY > uHeadCenterY + 0.09) vis = 1.0;
 
-    vec3 bone = vec3(0.80, 0.90, 1.0);
+    vec3 bone = mix(vec3(0.80, 0.90, 1.0), uBodyTint, 0.35);
     color = mix(bone, uLungColor * 1.05, chestMask * clamp(uLungRed * 0.88, 0.0, 0.92));
     color = mix(color, uEuphoriaColor * 1.05, headMask * clamp(uHeadGreen * 0.88, 0.0, 0.92));
     alpha = (0.28 + 0.38 * vFresnel) * vis * twinkle;
   } else if (vRegion < 2.5) {
     float vis = mix(0.08, 1.0, uInternalVisibility);
-    vec3 baseSpine = vec3(0.72, 0.85, 0.98);
+    vec3 baseSpine = mix(vec3(0.72, 0.85, 0.98), uBodyTint, 0.28);
     float dWave = abs(vSpineT - uShimmerProgress);
     float band = exp(-dWave * dWave * 28.0) * uShimmerStrength;
     float trail = smoothstep(uShimmerProgress - 0.34, uShimmerProgress, vSpineT) * step(vSpineT, uShimmerProgress + 0.05) * uShimmerStrength * 0.62;
@@ -263,25 +266,25 @@ void main() {
     float vis = mix(0.02, 1.0, uInternalVisibility);
     float pulseVein = 0.65 + 0.35 * sin(uTime * 5.0 + vSeed * 31.4 + vLocalY * 18.0);
     float pers = clamp(uWear * 0.68 + uPersistentFog * 0.52, 0.0, 0.92);
-    vec3 dormant = vec3(0.46, 0.62, 0.80);
-    vec3 worn = mix(uWearLungColor * 1.55, uLungColor * 0.68, pulseVein);
-    vec3 activeCol = uLungColor * (0.85 + pulseVein * 0.42);
+    vec3 dormant = mix(vec3(0.55, 0.22, 0.20), uLungColor * 0.55, 0.45);
+    vec3 worn = mix(uWearLungColor * 1.55, uLungColor * 0.72, pulseVein);
+    vec3 activeCol = uLungColor * (0.92 + pulseVein * 0.44);
 
-    color = mix(dormant, worn, pers * 0.92);
-    color = mix(color, activeCol, clamp(uLungRed * 1.15, 0.0, 1.0));
-    alpha = (0.12 + pers * 0.30 + uLungRed * 0.52) * vis * twinkle;
+    color = mix(dormant, worn, pers * 0.85);
+    color = mix(color, activeCol, clamp(uLungRed * 1.18, 0.0, 1.0));
+    alpha = (0.20 + pers * 0.30 + uLungRed * 0.52) * vis * twinkle;
   } else if (vRegion < 4.5) {
     float vis = mix(0.04, 1.0, uInternalVisibility);
     float flickNoise = step(0.62, fract(sin(uTime * 37.0 + vSeed * 53.7) * 43758.5453));
     float stab = 1.0 - uHeadFlicker * 0.55 * flickNoise;
     float euph = clamp(uHeadGreen * stab, 0.0, 1.25);
 
-    vec3 dormant = vec3(0.46, 0.72, 0.66);
-    vec3 activeCol = uEuphoriaColor * 0.92;
+    vec3 dormant = mix(vec3(0.42, 0.76, 0.52), uEuphoriaColor * 0.58, 0.5);
+    vec3 activeCol = uEuphoriaColor * 0.96;
     color = mix(dormant, activeCol, clamp(euph * 1.2, 0.0, 1.0));
-    alpha = (0.12 + euph * 0.52) * vis * twinkle;
+    alpha = (0.22 + euph * 0.52) * vis * twinkle;
   } else {
-    vec3 auraCol = mix(vec3(0.84, 0.92, 1.0), prismPalette(vSeed * 3.0 + uTime * 0.08), uPrismStrength * 0.65);
+    vec3 auraCol = mix(uAuraTint, prismPalette(vSeed * 3.0 + uTime * 0.08), uPrismStrength * 0.55);
     if (vHandGlow > 0.05) auraCol = mix(auraCol, uHandTint * 1.08, vHandGlow * 0.84);
     float fade = 0.30 + 0.70 * pow(max(sin(uTime * (1.2 + vSeed * 2.8) + vSeed * 41.3), 0.0001), 2.0);
     color = auraCol * (vIsStar > 0.1 ? 1.42 : 1.0);
@@ -308,6 +311,8 @@ export function createStarlightLatticeMaterial(
       uSizeScale: { value: options.sizeScale ?? 1.32 },
       uOpacityScale: { value: options.opacityScale ?? 1.0 },
       uPrismStrength: { value: options.prismStrength },
+      uBodyTint: { value: new THREE.Color(options.bodyTint) },
+      uAuraTint: { value: new THREE.Color(options.auraTint) },
       uHandTint: { value: new THREE.Color(options.handTint) },
       uDragVelocity: { value: new THREE.Vector3() },
       uChestCenterY: { value: options.chestCenterY },
@@ -321,7 +326,7 @@ export function createStarlightLatticeMaterial(
       uShimmerStrength: { value: 0 },
       uHeadGreen: { value: 0 },
       uHeadFlicker: { value: 0 },
-      uInternalVisibility: { value: 0.04 },
+      uInternalVisibility: { value: 1.0 },
       uLungColor: { value: new THREE.Color('#ff1c0d') },
       uWearLungColor: { value: new THREE.Color('#4c0704') },
       uEuphoriaColor: { value: new THREE.Color('#76ff24') },

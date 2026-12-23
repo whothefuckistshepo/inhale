@@ -9,7 +9,6 @@ import {
   GALLERY_STAGGER_PHASES,
   MODEL_ORDER,
 } from '../config/archetypes';
-import { prefetchAllModelsExcept } from '../models/GlbSculptureLoader';
 import { isMobileViewport } from '../models/PointCloudRigBuilder';
 import { buildStudioEnvMap } from '../shaders/StudioEnvBuilder';
 import { SculptureInstance } from '../simulation/SculptureInstance';
@@ -19,7 +18,6 @@ export interface StageCallbacks {
   onSelectFromGallery?: (modelId: ModelId) => void;
   onUserInteract?: () => void;
   onReady?: () => void;
-  onOpeningStateChange?: (isOpening: boolean) => void;
 }
 
 export class StageManager {
@@ -42,19 +40,16 @@ export class StageManager {
   private viewMode: ViewMode = 'solo';
   private activeModel: ModelId = 'seraph';
   private activeParaphernalia: ParaphernaliaId = 'cigarette';
-  private lastIsOpening = true;
 
   private readonly desiredCamPos = new THREE.Vector3(0.18, 1.08, 3.35);
   private readonly desiredTarget = new THREE.Vector3(0, 0.94, 0);
   private isTransitioningCam = false;
 
-  // Spherical tracking for Escape the Void drag-to-turn particle wake
   private readonly prevSpherical = new THREE.Spherical();
   private readonly currSpherical = new THREE.Spherical();
   private readonly offsetVec = new THREE.Vector3();
   private readonly wakeVelocity = new THREE.Vector3();
 
-  // Pointer tap vs orbit detection
   private pointerDownPos = { x: 0, y: 0, time: 0 };
   private readonly raycaster = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
@@ -128,7 +123,6 @@ export class StageManager {
     this.applyIdealCamera(true);
     this.bindPointerEvents(canvas);
 
-    // Load hero Seraph immediately with 3.4s pure starlight shock-value opening!
     void this.initHero();
   }
 
@@ -137,18 +131,13 @@ export class StageManager {
       this.activeModel,
       this.activeParaphernalia,
       'solo',
-      3.4,
       null
     );
     this.soloInstance = inst;
     this.soloGroup.add(inst.root);
     const isMobile = isMobileViewport();
     inst.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.75 : 2));
-    this.callbacks.onOpeningStateChange?.(true);
     this.callbacks.onReady?.();
-
-    // Silently prefetch the other 4 Blender GLBs for instant switches & Gallery Mode
-    prefetchAllModelsExcept(this.activeModel);
   }
 
   private bindPointerEvents(canvas: HTMLCanvasElement): void {
@@ -181,7 +170,7 @@ export class StageManager {
     for (const inst of this.galleryInstances) {
       this.hitSphere.center.copy(inst.root.position);
       this.hitSphere.center.y += 0.92 * inst.root.scale.y;
-      this.hitSphere.radius = 0.52;
+      this.hitSphere.radius = 0.54;
       const hitPt = this.raycaster.ray.intersectSphere(this.hitSphere, this.offsetVec);
       if (hitPt) {
         const d = this.camera.position.distanceTo(hitPt);
@@ -209,7 +198,6 @@ export class StageManager {
           modelId,
           DEFAULT_PAIRINGS[modelId],
           'gallery',
-          0.0,
           GALLERY_STAGGER_PHASES[idx % GALLERY_STAGGER_PHASES.length]
         )
       )
@@ -233,29 +221,29 @@ export class StageManager {
     const isPortrait = this.width / Math.max(1, this.height) < 0.95;
 
     if (isPortrait) {
-      // Staggered 2-front / 3-back V-amphitheater tuned for 360-430px portrait phones
+      // Staggered 2-front / 3-back V-amphitheater sized with clean side margins on 360-430px phones
       const positions: Array<[number, number, number, number]> = [
-        [-0.58, -0.58, 0.55, 0.14],   // seraph (front-left)
-        [0.58, -0.58, 0.55, -0.14],   // muse (front-right)
-        [-0.92, 0.72, -0.78, 0.22],   // adonis (back-left)
-        [0.0, 0.88, -0.96, 0.0],      // automaton (back-center apex)
-        [0.92, 0.72, -0.78, -0.22],   // prism (back-right)
+        [-0.58, -0.60, 0.42, 0.12],   // seraph (front-left)
+        [0.58, -0.60, 0.42, -0.12],   // automaton (front-right)
+        [-0.92, 0.72, -0.82, 0.18],   // android (back-left)
+        [0.0, 0.90, -0.96, 0.0],      // construct (back-center apex)
+        [0.92, 0.72, -0.82, -0.18],   // prism (back-right)
       ];
       this.galleryInstances.forEach((inst, i) => {
         const [x, y, z, ry] = positions[i];
         inst.root.position.set(x, y, z);
         inst.root.rotation.set(0, ry, 0);
-        inst.root.scale.setScalar(0.88);
+        inst.root.scale.setScalar(0.72);
       });
     } else {
-      // Sweeping desktop crescent arc showcasing all 5 full-body sculptures side by side
-      const xs = [-2.4, -1.2, 0.0, 1.2, 2.4];
-      const zs = [0.55, 0.18, 0.0, 0.18, 0.55];
-      const rys = [0.28, 0.14, 0.0, -0.14, -0.28];
+      // Sweeping desktop crescent arc showcasing all 5 distinct silhouettes side by side
+      const xs = [-2.55, -1.28, 0.0, 1.28, 2.55];
+      const zs = [0.48, 0.16, 0.0, 0.16, 0.48];
+      const rys = [0.24, 0.12, 0.0, -0.12, -0.24];
       this.galleryInstances.forEach((inst, i) => {
         inst.root.position.set(xs[i], 0, zs[i]);
         inst.root.rotation.set(0, rys[i], 0);
-        inst.root.scale.setScalar(0.96);
+        inst.root.scale.setScalar(0.92);
       });
     }
   }
@@ -264,7 +252,6 @@ export class StageManager {
     const aspect = this.width / Math.max(1, this.height);
     if (this.viewMode === 'solo') {
       if (aspect < 0.85) {
-        // Dramatic full-body portrait framing echoing reference vertical composition
         const dist = THREE.MathUtils.clamp(3.35 / Math.max(0.45, aspect * 1.6), 3.15, 4.45);
         this.desiredTarget.set(0, 0.86, 0);
         this.desiredCamPos.set(0.18, 1.06, dist);
@@ -276,16 +263,16 @@ export class StageManager {
       this.controls.maxDistance = 7.2;
     } else {
       if (aspect < 0.95) {
-        const dist = THREE.MathUtils.clamp(5.6 / Math.max(0.45, aspect * 1.55), 5.2, 7.6);
-        this.desiredTarget.set(0, 0.84, -0.1);
-        this.desiredCamPos.set(0, 1.18, dist);
+        const dist = THREE.MathUtils.clamp(7.8 / Math.max(0.45, aspect * 1.62), 7.2, 10.6);
+        this.desiredTarget.set(0, 0.78, -0.18);
+        this.desiredCamPos.set(0, 1.16, dist);
       } else {
-        const dist = THREE.MathUtils.clamp(6.1 / Math.max(1.0, aspect * 0.72), 4.6, 7.2);
-        this.desiredTarget.set(0, 0.92, 0.05);
-        this.desiredCamPos.set(0, 1.15, dist);
+        const dist = THREE.MathUtils.clamp(7.9 / Math.max(1.0, aspect * 0.72), 6.2, 9.2);
+        this.desiredTarget.set(0, 0.9, 0.05);
+        this.desiredCamPos.set(0, 1.12, dist);
       }
       this.controls.minDistance = 2.6;
-      this.controls.maxDistance = 11.5;
+      this.controls.maxDistance = 13.0;
     }
 
     if (immediate) {
@@ -327,8 +314,7 @@ export class StageManager {
     this.activeParaphernalia = defaultProp;
     const token = ++this.soloLoadToken;
 
-    // Brief poised beat (1.1s) before lifting prop when exploring a different archetype!
-    void SculptureInstance.create(modelId, defaultProp, 'solo', 1.15, null).then((inst) => {
+    void SculptureInstance.create(modelId, defaultProp, 'solo', null).then((inst) => {
       if (token !== this.soloLoadToken) {
         inst.dispose();
         return;
@@ -366,7 +352,6 @@ export class StageManager {
         this.layoutGallery();
         this.soloGroup.visible = false;
         this.galleryGroup.visible = true;
-        this.callbacks.onOpeningStateChange?.(false);
         this.applyIdealCamera(false);
       });
     } else {
@@ -465,12 +450,6 @@ export class StageManager {
         this.wakeVelocity.z
       );
       activeState = this.soloInstance.update(dt, this.elapsed);
-
-      const isOp = activeState.phase === 'opening';
-      if (isOp !== this.lastIsOpening) {
-        this.lastIsOpening = isOp;
-        this.callbacks.onOpeningStateChange?.(isOp);
-      }
     } else if (this.viewMode === 'gallery') {
       for (const inst of this.galleryInstances) {
         inst.setDragVelocity(

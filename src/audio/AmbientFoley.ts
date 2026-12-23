@@ -1,9 +1,10 @@
 import type { CycleState, ParaphernaliaId } from '../types';
 
 /**
- * Optional, muted-by-default procedural Web Audio soundscape:
- * soft filtered airflow on draw, bong percolation droplets, deep chest sub-thrum
- * during lung ignition, and an ethereal harmonic shimmer on green euphoria.
+ * Default-on procedural Web Audio soundscape:
+ * whisper-soft ambient crystalline hum, filtered inhale/exhale airflow,
+ * bong percolation droplets, deep chest sub-thrum during crimson lung ignition,
+ * and an ethereal harmonic shimmer chime on green euphoria.
  */
 export class AmbientFoley {
   private ctx: AudioContext | null = null;
@@ -12,17 +13,61 @@ export class AmbientFoley {
   private noiseGain: GainNode | null = null;
   private thrumOsc: OscillatorNode | null = null;
   private thrumGain: GainNode | null = null;
-  private enabled = false;
+  private padGain: GainNode | null = null;
+  private enabled = true;
+  private userMuted = false;
+  private unlockBound = false;
   private bubbleAcc = 0;
 
   public isEnabled(): boolean {
     return this.enabled;
   }
 
+  public initAutoStart(): void {
+    try {
+      if (!this.userMuted) {
+        this.enable();
+      }
+    } catch {
+      // Ignore autoplay initialization errors in restricted browsers
+    }
+
+    if (this.unlockBound) return;
+    this.unlockBound = true;
+
+    const unlock = () => {
+      if (this.userMuted || !this.enabled) {
+        cleanup();
+        return;
+      }
+      try {
+        this.enable();
+      } catch {
+        // Ignore gesture resume errors
+      }
+      if (this.ctx && this.ctx.state === 'running') {
+        cleanup();
+      }
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('touchstart', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+      this.unlockBound = false;
+    };
+
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('touchstart', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+  }
+
   public toggle(): boolean {
     if (!this.enabled) {
+      this.userMuted = false;
       this.enable();
     } else {
+      this.userMuted = true;
       this.disable();
     }
     return this.enabled;
@@ -30,7 +75,9 @@ export class AmbientFoley {
 
   private ensureContext(): void {
     if (this.ctx) return;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     this.ctx = new AudioCtx();
@@ -70,18 +117,35 @@ export class AmbientFoley {
     this.thrumOsc.connect(this.thrumGain);
     this.thrumGain.connect(this.masterGain);
     this.thrumOsc.start();
+
+    // Whisper-soft ambient starlight drone (110Hz + 165Hz fifth)
+    this.padGain = this.ctx.createGain();
+    this.padGain.gain.value = 0.014;
+    const padFilter = this.ctx.createBiquadFilter();
+    padFilter.type = 'lowpass';
+    padFilter.frequency.value = 340;
+    this.padGain.connect(padFilter);
+    padFilter.connect(this.masterGain);
+
+    for (const freq of [110, 165]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      osc.connect(this.padGain);
+      osc.start();
+    }
   }
 
   private enable(): void {
     this.ensureContext();
     if (!this.ctx || !this.masterGain) return;
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => {});
     }
     this.enabled = true;
     const now = this.ctx.currentTime;
     this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setTargetAtTime(0.32, now, 0.12);
+    this.masterGain.gain.setTargetAtTime(0.32, now, 0.14);
   }
 
   private disable(): void {
@@ -93,7 +157,7 @@ export class AmbientFoley {
   }
 
   private triggerBubble(): void {
-    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    if (!this.ctx || !this.masterGain || !this.enabled || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -111,7 +175,7 @@ export class AmbientFoley {
   }
 
   private triggerEuphoriaChime(): void {
-    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    if (!this.ctx || !this.masterGain || !this.enabled || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const freqs = [440, 659.25, 987.77, 1108.73];
     freqs.forEach((f, i) => {
@@ -131,7 +195,14 @@ export class AmbientFoley {
   }
 
   public update(state: CycleState, propId: ParaphernaliaId, dt: number): void {
-    if (!this.enabled || !this.ctx || !this.noiseGain || !this.noiseFilter || !this.thrumGain) {
+    if (
+      !this.enabled ||
+      !this.ctx ||
+      this.ctx.state !== 'running' ||
+      !this.noiseGain ||
+      !this.noiseFilter ||
+      !this.thrumGain
+    ) {
       return;
     }
     const now = this.ctx.currentTime;

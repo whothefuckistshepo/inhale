@@ -517,9 +517,9 @@ def build_arm_shaft(side, cfg):
     sh = cfg["shoulder_half"]
     asc = cfg["arm_scale"]
 
-    p_shoulder = Vector((side * (sh - 0.022), 0.014, 1.388 * hs))
-    p_elbow = Vector((side * (sh + 0.132 * hs), 0.018, 1.148 * hs))
-    p_wrist = Vector((side * (sh + 0.252 * hs), -0.044, 0.908 * hs))
+    p_shoulder = Vector((side * (sh - 0.020), 0.012, 1.388 * hs))
+    p_elbow = Vector((side * (sh + 0.044 * hs), 0.032, 1.132 * hs))
+    p_wrist = Vector((side * (sh + 0.048 * hs), -0.038, 0.878 * hs))
 
     # Tucked natural deltoid merging smoothly inside the trapezius slope
     deltoid = add_sphere_part(
@@ -562,31 +562,29 @@ def build_arm_shaft(side, cfg):
 def build_sculpted_hand_lattice(side, joints, cfg):
     """
     Built AFTER body QuadriFlow as a razor-sharp structured vertex grid!
-    Forward-facing open sculpted palms + 5 unmistakably separated splayed fingers
-    matching the iconic luminous hands in the starlight reference.
+    Relaxed inward-angled sculpted palms + 5 distinct softly curled fingers.
     """
     asc = cfg["arm_scale"]
     p_elbow = joints["elbow"]
     p_wrist = joints["wrist"]
 
-    # Arm axis continues gracefully through hand; palm faces primarily FORWARD (-Y)
+    # Arm axis continues gracefully through hand; palm turns gently inward toward thigh
     hand_dir = (p_wrist - p_elbow).normalized()
-    palm_normal = Vector((-side * 0.24, -0.95, 0.20)).normalized()
+    palm_normal = Vector((-side * 0.78, -0.58, 0.22)).normalized()
     palm_across = hand_dir.cross(palm_normal).normalized()
     palm_normal = palm_across.cross(hand_dir).normalized()
 
-    # Ensure thumb points inward toward body centerline
+    # Ensure thumb points forward/inward naturally
     if (palm_across.x * -side) < 0:
         palm_across = -palm_across
         palm_normal = palm_across.cross(hand_dir).normalized()
 
     palm_len = 0.095 * asc
     palm_w = 0.046 * asc
-    # Structured sculpted palm loft (7 rows x 16 cols)
+    # Structured sculpted palm loft (7 rows x 18 cols)
     palm_rings = []
     for r in range(8):
         u = r / 7.0
-        # Slight wrist taper widening cleanly across knuckles
         w_env = (0.64 + 0.42 * math.sin(u * math.pi * 0.65)) * palm_w
         t_env = (0.020 * (1 - u * 0.32)) * asc
         center = p_wrist + hand_dir * (u * palm_len) - palm_normal * (math.sin(u * math.pi) * 0.004)
@@ -599,14 +597,14 @@ def build_sculpted_hand_lattice(side, joints, cfg):
     tag = "R" if side == -1 else "L"
     hand_parts = [create_loft_mesh(f"PalmGrid_{tag}", palm_rings, close_bottom=True, close_top=True)]
 
-    # 5 crisp, widely splayed individual fingers (structured rows & rings!)
+    # 5 crisp, naturally relaxed fingers with soft resting curl
     finger_specs = [
         # (name, across_frac, len_frac, splay_deg, curl_deg, length, r_base)
-        ("Thumb", 0.98, 0.26, 48.0, 14.0, 0.068 * asc, 0.0110 * asc),
-        ("Index", 0.72, 0.95, 22.0, 12.0, 0.090 * asc, 0.0092 * asc),
-        ("Middle", 0.24, 1.00, 3.0, 15.0, 0.098 * asc, 0.0094 * asc),
-        ("Ring", -0.26, 0.95, -14.0, 18.0, 0.091 * asc, 0.0088 * asc),
-        ("Pinky", -0.76, 0.86, -34.0, 22.0, 0.072 * asc, 0.0078 * asc),
+        ("Thumb", 0.92, 0.28, 28.0, 22.0, 0.066 * asc, 0.0108 * asc),
+        ("Index", 0.68, 0.94, 10.0, 24.0, 0.088 * asc, 0.0090 * asc),
+        ("Middle", 0.22, 1.00, 1.0, 28.0, 0.096 * asc, 0.0092 * asc),
+        ("Ring", -0.24, 0.94, -7.0, 32.0, 0.089 * asc, 0.0086 * asc),
+        ("Pinky", -0.70, 0.86, -16.0, 36.0, 0.070 * asc, 0.0076 * asc),
     ]
 
     index_mid = None
@@ -739,9 +737,9 @@ def build_outer_body(cfg):
         dist_r = (p - wrist_r).length
         dist_l = (p - wrist_l).length
         g = 0.0
-        if p.x < -cfg["shoulder_half"] - 0.14 * hs and p.z < 1.04 * hs:
+        if p.x < -cfg["hip_w"] * 1.16 and p.z < 1.04 * hs:
             g = max(g, smoothstep(0.24, 0.03, dist_r))
-        if p.x > cfg["shoulder_half"] + 0.14 * hs and p.z < 1.04 * hs:
+        if p.x > cfg["hip_w"] * 1.16 and p.z < 1.04 * hs:
             g = max(g, smoothstep(0.24, 0.03, dist_l))
         attr.data[i].value = g
 
@@ -1015,12 +1013,12 @@ def apply_capsule_weights(obj, arm_obj, segments, cfg, is_internal=False):
             d_arm_l = min(d_up_l, d_fa_l, d_hd_l)
 
             # Strict arm ownership: NEVER touch pelvis/hip/thigh vertices!
-            hip_clear = cfg["hip_w"] * 1.18
+            hip_clear = cfg["hip_w"] * 1.14
             in_arm_x_r = (p.x < -hip_clear) or (p.z > 1.06 * hs and p.x < -sh + 0.045)
             in_arm_x_l = (p.x > hip_clear) or (p.z > 1.06 * hs and p.x > sh - 0.045)
 
-            is_right_arm = in_arm_x_r and (0.68 * hs < p.z < 1.47 * hs) and (d_arm_r < 0.098 or (p.z < 1.02 * hs and p.x < -hip_clear - 0.02))
-            is_left_arm = in_arm_x_l and (0.68 * hs < p.z < 1.47 * hs) and (d_arm_l < 0.098 or (p.z < 1.02 * hs and p.x > hip_clear + 0.02))
+            is_right_arm = in_arm_x_r and (0.64 * hs < p.z < 1.47 * hs) and (d_arm_r < 0.086 or (p.z < 1.00 * hs and p.x < -hip_clear - 0.02))
+            is_left_arm = in_arm_x_l and (0.64 * hs < p.z < 1.47 * hs) and (d_arm_l < 0.086 or (p.z < 1.00 * hs and p.x > hip_clear + 0.02))
 
             if is_right_arm:
                 d_sh = (p - sr).length

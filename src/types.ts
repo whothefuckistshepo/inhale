@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 
-export type ModelId = 'seraph' | 'muse' | 'adonis' | 'automaton' | 'prism';
+export type ModelId = 'seraph' | 'automaton' | 'android' | 'construct' | 'prism';
 
 export type ParaphernaliaId = 'cigarette' | 'vape' | 'joint' | 'cigar' | 'bong';
 
@@ -9,7 +9,6 @@ export type ViewMode = 'solo' | 'gallery';
 export type DensityTier = 'solo' | 'gallery';
 
 export type SmokingPhase =
-  | 'opening'
   | 'idle'
   | 'draw'
   | 'travel'
@@ -20,8 +19,12 @@ export type SmokingPhase =
 
 export interface ModelVisualPreset {
   id: ModelId;
-  prismStrength: number;
+  label: string;
+  bodyTint: string;
+  auraTint: string;
   handTint: string;
+  accentHex: string;
+  prismStrength: number;
   starDensity: number;
   pointSizeScale: number;
   glassOpacity: number;
@@ -57,9 +60,7 @@ export interface SmokingProfile {
 export interface CycleState {
   phase: SmokingPhase;
   phaseProgress: number;
-  openingProgress: number;
   armLift: number;
-  propReveal: number;
   internalVisibility: number;
   draw: number;
   smokeFlow: number;
@@ -79,7 +80,6 @@ export interface CycleState {
   hitCount: number;
   justStartedDraw: boolean;
   justHitEuphoria: boolean;
-  justEnteredReveal: boolean;
 }
 
 export interface BoneRigHandles {
@@ -90,6 +90,7 @@ export interface BoneRigHandles {
   armatureRoot: THREE.Object3D;
   propSocket: THREE.Object3D;
   mouthTarget: THREE.Object3D;
+  pelvisBone: THREE.Bone;
   upperArmR: THREE.Bone;
   forearmR: THREE.Bone;
   handR: THREE.Bone;
@@ -104,12 +105,13 @@ export interface BoneRigHandles {
 
 export interface FigureRig {
   id: ModelId;
+  rigKind: 'skinned' | 'procedural';
   root: THREE.Group;
   pointCloud: THREE.Points;
   pointMaterial: THREE.ShaderMaterial;
   glassVeilMesh: THREE.Mesh;
   glassMaterial: THREE.ShaderMaterial;
-  rig: BoneRigHandles;
+  rig?: BoneRigHandles;
   chestLight: THREE.PointLight;
   headLight: THREE.PointLight;
   leftLungLocal: THREE.Vector3;
@@ -119,6 +121,14 @@ export interface FigureRig {
   headCenterY: number;
   boundingRadius: number;
   syncSkinMatrices(): void;
+  updatePose(state: CycleState, dt: number, elapsed: number, rootObj: THREE.Object3D): void;
+  getPropPlacement(
+    state: CycleState,
+    isBong: boolean,
+    outPos: THREE.Vector3,
+    outEuler: THREE.Euler
+  ): { scale: number };
+  getMouthLocal(out: THREE.Vector3): THREE.Vector3;
   dispose(): void;
 }
 

@@ -7,9 +7,9 @@ import type {
 
 export const MODEL_ORDER: ModelId[] = [
   'seraph',
-  'muse',
-  'adonis',
   'automaton',
+  'android',
+  'construct',
   'prism',
 ];
 
@@ -21,64 +21,97 @@ export const PARAPHERNALIA_ORDER: ParaphernaliaId[] = [
   'bong',
 ];
 
+export const PARAPHERNALIA_LABELS: Record<ParaphernaliaId, string> = {
+  cigarette: 'Cigarette',
+  vape: 'Vape',
+  joint: 'Joint',
+  cigar: 'Cigar',
+  bong: 'Bong',
+};
+
 export const DEFAULT_PAIRINGS: Record<ModelId, ParaphernaliaId> = {
   seraph: 'cigarette',
-  muse: 'vape',
-  adonis: 'joint',
-  automaton: 'cigar',
+  automaton: 'joint',
+  android: 'vape',
+  construct: 'cigar',
   prism: 'bong',
 };
 
 export const MODEL_VISUAL_PRESETS: Record<ModelId, ModelVisualPreset> = {
+  // #1 Main Hero — Default Ice-White starlight + Violet-Pearl hands
   seraph: {
     id: 'seraph',
-    prismStrength: 0.24,
+    label: 'Seraph',
+    bodyTint: '#e0efff',
+    auraTint: '#d8e8ff',
     handTint: '#c87cff',
+    accentHex: '#e0efff',
+    prismStrength: 0.24,
     starDensity: 1.0,
     pointSizeScale: 1.08,
     glassOpacity: 0.02,
     chestCenterY: 1.29,
     headCenterY: 1.7,
   },
-  muse: {
-    id: 'muse',
-    prismStrength: 0.34,
-    handTint: '#6ee0ff',
-    starDensity: 1.0,
-    pointSizeScale: 1.08,
-    glassOpacity: 0.026,
-    chestCenterY: 1.28,
-    headCenterY: 1.68,
-  },
-  adonis: {
-    id: 'adonis',
-    prismStrength: 0.26,
-    handTint: '#c89bff',
-    starDensity: 1.0,
-    pointSizeScale: 1.06,
-    glassOpacity: 0.024,
-    chestCenterY: 1.32,
-    headCenterY: 1.73,
-  },
+  // #2 OG Sketch Robot — Cobalt Blue full-body starlight
   automaton: {
     id: 'automaton',
-    prismStrength: 0.32,
-    handTint: '#78ccff',
-    starDensity: 0.96,
-    pointSizeScale: 1.08,
+    label: 'Automaton',
+    bodyTint: '#5cb0ff',
+    auraTint: '#4898ff',
+    handTint: '#8ce0ff',
+    accentHex: '#5cb0ff',
+    prismStrength: 0.22,
+    starDensity: 1.0,
+    pointSizeScale: 1.06,
     glassOpacity: 0.032,
-    chestCenterY: 1.3,
-    headCenterY: 1.71,
+    chestCenterY: 0.96,
+    headCenterY: 1.61,
   },
+  // #3 Sculpted Liquid-Glass Lady — Rose-Pearl Champagne full-body starlight
+  android: {
+    id: 'android',
+    label: 'Android',
+    bodyTint: '#ffbedb',
+    auraTint: '#ffa6d4',
+    handTint: '#ff80c8',
+    accentHex: '#ff9ec8',
+    prismStrength: 0.48,
+    starDensity: 1.0,
+    pointSizeScale: 1.06,
+    glassOpacity: 0.036,
+    chestCenterY: 0.93,
+    headCenterY: 1.6,
+  },
+  // #4 X-Ray Armored Construct — Amber-Gold full-body starlight
+  construct: {
+    id: 'construct',
+    label: 'Construct',
+    bodyTint: '#ffd68c',
+    auraTint: '#ffc466',
+    handTint: '#ffb248',
+    accentHex: '#ffc866',
+    prismStrength: 0.2,
+    starDensity: 1.0,
+    pointSizeScale: 1.06,
+    glassOpacity: 0.032,
+    chestCenterY: 0.95,
+    headCenterY: 1.63,
+  },
+  // #5 Fractured Crystal Vessel — Amethyst-Violet full-body starlight
   prism: {
     id: 'prism',
-    prismStrength: 0.56,
-    handTint: '#e690ff',
+    label: 'Prism',
+    bodyTint: '#c994ff',
+    auraTint: '#b87cff',
+    handTint: '#ff82f5',
+    accentHex: '#c994ff',
+    prismStrength: 0.64,
     starDensity: 1.08,
-    pointSizeScale: 1.12,
-    glassOpacity: 0.034,
-    chestCenterY: 1.33,
-    headCenterY: 1.75,
+    pointSizeScale: 1.08,
+    glassOpacity: 0.04,
+    chestCenterY: 0.95,
+    headCenterY: 1.58,
   },
 };
 

@@ -1,38 +1,24 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { MODEL_ORDER, MODEL_VISUAL_PRESETS } from '../config/archetypes';
-import { isMobileViewport } from './PointCloudRigBuilder';
+import { MODEL_VISUAL_PRESETS } from '../config/archetypes';
 import { createPrismaticGlassMaterial } from '../shaders/PrismaticGlassMaterial';
 import {
   createStarlightLatticeMaterial,
   MAX_SKIN_BONES,
 } from '../shaders/StarlightLatticeMaterial';
-import type { BoneRigHandles, DensityTier, FigureRig, ModelId } from '../types';
+import { ArmPoseAnimator } from '../simulation/ArmPoseAnimator';
+import type { BoneRigHandles, CycleState, DensityTier, FigureRig } from '../types';
+import { isMobileViewport } from './PointCloudRigBuilder';
 
 const loader = new GLTFLoader();
-const gltfCache = new Map<ModelId, Promise<GLTF>>();
+let seraphGltfPromise: Promise<GLTF> | null = null;
 
-function getModelUrl(id: ModelId): string {
-  return `./models/${id}.glb`;
-}
-
-export function loadModelGltf(id: ModelId): Promise<GLTF> {
-  const existing = gltfCache.get(id);
-  if (existing) return existing;
-  const promise = loader.loadAsync(getModelUrl(id));
-  gltfCache.set(id, promise);
-  return promise;
-}
-
-export function prefetchAllModelsExcept(firstId: ModelId): void {
-  window.setTimeout(() => {
-    for (const id of MODEL_ORDER) {
-      if (id !== firstId) {
-        void loadModelGltf(id);
-      }
-    }
-  }, 1400);
+function loadSeraphGltf(): Promise<GLTF> {
+  if (!seraphGltfPromise) {
+    seraphGltfPromise = loader.loadAsync('./models/seraph.glb');
+  }
+  return seraphGltfPromise;
 }
 
 function detRand(i: number): number {
@@ -41,25 +27,21 @@ function detRand(i: number): number {
 }
 
 /**
- * Extracts ordered QuadriFlow OuterBody vertices + internal X-ray anatomy
- * vertices + skin-weighted floating stardust aura into a single GPU-skinned
- * THREE.Points geometry driven by the rigged Blender 14-bone Skeleton.
+ * Loads the hero Blender-sculpted Seraph full-body .glb with relaxed natural human
+ * arms/hands, extracts ordered QuadriFlow OuterBody + internal X-ray anatomy +
+ * floating celestial stardust aura into a single GPU-skinned THREE.Points geometry.
  */
-export async function instantiateGlbFigureRig(
-  id: ModelId,
-  densityTier: DensityTier
-): Promise<FigureRig> {
-  const gltf = await loadModelGltf(id);
-  const preset = MODEL_VISUAL_PRESETS[id];
+export async function instantiateGlbFigureRig(densityTier: DensityTier): Promise<FigureRig> {
+  const gltf = await loadSeraphGltf();
+  const preset = MODEL_VISUAL_PRESETS.seraph;
   const isGallery = densityTier === 'gallery';
   const mobile = isMobileViewport();
 
   const clonedRoot = cloneSkinned(gltf.scene);
   const root = new THREE.Group();
-  root.name = `figure-${id}`;
+  root.name = 'figure-seraph';
   root.add(clonedRoot);
 
-  // Locate skinned meshes and skeleton inside the cloned hierarchy
   const meshes = new Map<string, THREE.SkinnedMesh>();
   let skeleton: THREE.Skeleton | null = null;
   let armatureRoot: THREE.Object3D = clonedRoot;
@@ -83,7 +65,7 @@ export async function instantiateGlbFigureRig(
 
   const outerMesh = meshes.get('OuterBody');
   if (!outerMesh || !skeleton) {
-    throw new Error(`GLB '${id}' missing OuterBody SkinnedMesh or Skeleton`);
+    throw new Error("GLB 'seraph' missing OuterBody SkinnedMesh or Skeleton");
   }
 
   const skel = skeleton as THREE.Skeleton;
@@ -98,11 +80,10 @@ export async function instantiateGlbFigureRig(
 
   const getBone = (name: string): THREE.Bone => {
     const b = boneMap.get(name);
-    if (!b) throw new Error(`Missing required bone '${name}' in ${id}.glb`);
+    if (!b) throw new Error(`Missing required bone '${name}' in seraph.glb`);
     return b;
   };
 
-  // Build world-space bone matrix array uniform (MAX_SKIN_BONES * 16)
   const boneMatricesUniform = new Float32Array(MAX_SKIN_BONES * 16);
   for (let i = 0; i < MAX_SKIN_BONES; i++) {
     boneMatricesUniform[i * 16] = 1;
@@ -111,17 +92,10 @@ export async function instantiateGlbFigureRig(
     boneMatricesUniform[i * 16 + 15] = 1;
   }
 
-  // Hide raw solid SkinnedMeshes (we render OuterBody as our whisper-thin glass veil only!)
-  meshes.forEach((m, key) => {
-    if (key === 'OuterBody') {
-      m.visible = false;
-    } else {
-      m.visible = false;
-    }
+  meshes.forEach((m) => {
+    m.visible = false;
   });
 
-  // Pack all sub-meshes into ONE merged GPU-skinned THREE.Points geometry!
-  // Stride OuterBody gracefully in Gallery Mode for buttery mobile FPS.
   const outerStride = isGallery ? (mobile ? 3 : 2) : 1;
   const auraCount = isGallery ? (mobile ? 180 : 320) : (mobile ? 950 : 1450);
 
@@ -133,7 +107,6 @@ export async function instantiateGlbFigureRig(
     { key: 'Brain', region: 4, stride: 1, weight: 1.45 },
   ];
 
-  // Collect buffers in arrays first, then pack into typed arrays
   const posList: number[] = [];
   const nrmList: number[] = [];
   const skinIdxList: number[] = [];
@@ -144,7 +117,6 @@ export async function instantiateGlbFigureRig(
   const weightList: number[] = [];
   const handGlowList: number[] = [];
 
-  // Keep references to OuterBody vertices for generating lush floating stardust aura
   const outerSrcCount = (outerMesh.geometry.attributes.position as THREE.BufferAttribute).count;
   const outerPosAttr = outerMesh.geometry.attributes.position as THREE.BufferAttribute;
   const outerNrmAttr = outerMesh.geometry.attributes.normal as THREE.BufferAttribute | undefined;
@@ -240,10 +212,12 @@ export async function instantiateGlbFigureRig(
       );
     }
 
-    // Add gentle internal glow fill points inside Lungs & Brain without 4x additive blowout!
     if (entry.key === 'Lungs' || entry.key === 'Brain') {
       const extraMult = isGallery ? 0 : 1;
-      const boneIdx = entry.key === 'Lungs' ? skel.bones.findIndex((b) => b.name === 'Chest') : skel.bones.findIndex((b) => b.name === 'Head');
+      const boneIdx =
+        entry.key === 'Lungs'
+          ? skel.bones.findIndex((b) => b.name === 'Chest')
+          : skel.bones.findIndex((b) => b.name === 'Head');
       const bi = Math.max(0, boneIdx);
       for (let k = 0; k < posA.count * extraMult; k++) {
         const src = k % posA.count;
@@ -269,7 +243,6 @@ export async function instantiateGlbFigureRig(
     }
   }
 
-  // Generate celestial floating stardust aura hovering gracefully around OuterBody!
   for (let i = 0; i < auraCount; i++) {
     const src = Math.floor(detRand(i * 19 + 3) * outerSrcCount) % outerSrcCount;
     const nx = outerNrmAttr ? outerNrmAttr.getX(src) : 0;
@@ -318,6 +291,8 @@ export async function instantiateGlbFigureRig(
 
   const pointMaterial = createStarlightLatticeMaterial({
     prismStrength: preset.prismStrength,
+    bodyTint: preset.bodyTint,
+    auraTint: preset.auraTint,
     handTint: preset.handTint,
     sizeScale: preset.pointSizeScale * (isGallery ? 1.08 : 1.0),
     opacityScale: isGallery ? 1.1 : 1.0,
@@ -331,9 +306,9 @@ export async function instantiateGlbFigureRig(
   pointCloud.renderOrder = 1;
   root.add(pointCloud);
 
-  // Subtle GPU-skinned whisper-thin optical crystal veil wrapping OuterBody
   const glassMaterial = createPrismaticGlassMaterial({
     prismStrength: preset.prismStrength,
+    bodyTint: preset.bodyTint,
     baseOpacity: preset.glassOpacity,
     chestCenterY: preset.chestCenterY,
     headCenterY: preset.headCenterY,
@@ -344,7 +319,6 @@ export async function instantiateGlbFigureRig(
   glassVeilMesh.renderOrder = 3;
   root.add(glassVeilMesh);
 
-  // Dynamic internal lights illuminating adjacent glass curves
   const chestLight = new THREE.PointLight(0xff1c0d, 0, 1.8, 2);
   chestLight.position.set(0, preset.chestCenterY, 0.08);
   root.add(chestLight);
@@ -364,6 +338,7 @@ export async function instantiateGlbFigureRig(
     armatureRoot,
     propSocket,
     mouthTarget,
+    pelvisBone: getBone('Pelvis'),
     upperArmR: getBone('UpperArm_R'),
     forearmR: getBone('Forearm_R'),
     handR: getBone('Hand_R'),
@@ -375,6 +350,10 @@ export async function instantiateGlbFigureRig(
     spineBone: getBone('Spine'),
     boneMatricesUniform,
   };
+
+  const animator = new ArmPoseAnimator(rig);
+  const invRootMatrix = new THREE.Matrix4();
+  const tmpW = new THREE.Vector3();
 
   const syncSkinMatrices = () => {
     root.updateMatrixWorld(true);
@@ -388,6 +367,56 @@ export async function instantiateGlbFigureRig(
   };
   syncSkinMatrices();
 
+  const updatePose = (state: CycleState, dt: number, elapsed: number, rootObj: THREE.Object3D) => {
+    animator.update(state, dt, elapsed, rootObj);
+    syncSkinMatrices();
+  };
+
+  const getPropPlacement = (
+    state: CycleState,
+    isBong: boolean,
+    outPos: THREE.Vector3,
+    outEuler: THREE.Euler
+  ) => {
+    const parent = root.parent;
+    if (parent) {
+      parent.updateMatrixWorld(true);
+      invRootMatrix.copy(parent.matrixWorld).invert();
+    } else {
+      invRootMatrix.identity();
+    }
+    propSocket.getWorldPosition(tmpW);
+    outPos.copy(tmpW).applyMatrix4(invRootMatrix);
+
+    const dockT = Math.min(1, state.armLift);
+    if (isBong) {
+      outEuler.set(
+        THREE.MathUtils.lerp(0.06, 0.04, dockT),
+        Math.PI + 0.48,
+        THREE.MathUtils.lerp(-0.18, -0.06, dockT)
+      );
+      return { scale: 0.25 };
+    }
+    outEuler.set(
+      THREE.MathUtils.lerp(0.18, 0.08, dockT),
+      THREE.MathUtils.lerp(Math.PI + 0.52, Math.PI + 0.34, dockT),
+      THREE.MathUtils.lerp(0.28, 0.08, dockT)
+    );
+    return { scale: 0.20 };
+  };
+
+  const getMouthLocal = (out: THREE.Vector3) => {
+    const parent = root.parent;
+    if (parent) {
+      parent.updateMatrixWorld(true);
+      invRootMatrix.copy(parent.matrixWorld).invert();
+    } else {
+      invRootMatrix.identity();
+    }
+    mouthTarget.getWorldPosition(tmpW);
+    return out.copy(tmpW).applyMatrix4(invRootMatrix);
+  };
+
   const dispose = () => {
     pointGeo.dispose();
     pointMaterial.dispose();
@@ -395,7 +424,8 @@ export async function instantiateGlbFigureRig(
   };
 
   return {
-    id,
+    id: 'seraph',
+    rigKind: 'skinned',
     root,
     pointCloud,
     pointMaterial,
@@ -411,6 +441,9 @@ export async function instantiateGlbFigureRig(
     headCenterY: preset.headCenterY,
     boundingRadius: 1.15,
     syncSkinMatrices,
+    updatePose,
+    getPropPlacement,
+    getMouthLocal,
     dispose,
   };
 }
